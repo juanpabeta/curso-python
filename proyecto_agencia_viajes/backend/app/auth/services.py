@@ -1,48 +1,46 @@
-from datetime import datetime, timedelta, timezone
+﻿"""Casos de uso de autenticación con JWT en cookie."""
 
-import bcrypt
-import jwt
+import secrets
 
-from app.core.config import settings
-from app.auth.exceptions import InvalidCredentials
-from app.users.models import UserModel
-from app.users.ports import UserRepository
-
-
-def hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
-
-
-def _verify_password(password: str, password_hash: str) -> bool:
-    return bcrypt.checkpw(password.encode(), password_hash.encode())
+from app.auth.entities import LoginResult
+from app.core.config import Settings
+from app.core.domain_error import AuthenticationError
+from app.core.ports.user_repository import UserRepository
+from app.core.security import (
+    create_access_token,
+    decode_access_token,
+    hash_password,
+    verify_password,
+)
+from app.users.entities import User
 
 
-def _create_token(subject: str) -> str:
-    expires = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
-    return jwt.encode({"sub": subject, "exp": expires}, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+class AuthService:
+    """Autentica cuentas y valida sesiones stateless."""
 
+    def __init__(self, repository: UserRepository, settings: Settings) -> None:
+        """Prepara el almacén y la configuración de seguridad."""
+        self.repository = repository
+        self.settings = settings
+        self._dummy_hash = hash_password(secrets.token_urlsafe(24), settings)
 
-def _decode_token(token: str) -> str:
-    try:
-        payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
-        return str(payload["sub"])
-    except (jwt.PyJWTError, KeyError) as exc:
-        raise InvalidCredentials("Token inválido") from exc
+    def login_user(self, username: str, password: str) -> LoginResult:
+        """Devuelve una sesión o el mismo error para usuario y clave inválidos."""
+        user = self.repository.get_by_username(username.strip())
+        stored_hash = user.password_hash if user is not None else self._dummy_hash
+        password_matches = verify_password(password, stored_hash)
+        if user is None or not user.is_active or not password_matches:
+            raise AuthenticationError()
+        token = create_access_token(str(user.id), self.settings)
+        return LoginResult(user, token)
 
+    def get_authenticated_user(self, token: str | None) -> User:
+        """Valida la cookie y carga una cuenta todavía activa."""
+        if not token:
+            raise AuthenticationError("La sesión no es válida.")
+        subject = decode_access_token(token, self.settings)
+        user = self.repository.get_by_id(int(subject))
+        if user is None or not user.is_active:
+            raise AuthenticationError("La sesión no es válida.")
+        return user
 
-def login_user(users: UserRepository, username: str, password: str) -> str:
-    user = users.get_by_username(username)
-    if user is None or not user.is_active or not _verify_password(password, user.password_hash):
-        raise InvalidCredentials("Credenciales inválidas")
-    return _create_token(str(user.id))
-
-
-def get_authenticated_user(users: UserRepository, token: str) -> UserModel:
-    try:
-        user_id = int(_decode_token(token))
-    except (TypeError, ValueError):
-        raise InvalidCredentials("Token inválido") from None
-    user = users.get(user_id)
-    if user is None:
-        raise InvalidCredentials("Usuario no encontrado")
-    return user

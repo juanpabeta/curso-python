@@ -35,7 +35,7 @@ jobs:
 
       - name: Test with minimum coverage
         env:
-          DATABASE_URL: sqlite+pysqlite:///:memory:
+          DATABASE_URL: postgresql+pysqlite:///:memory:
           JWT_SECRET_KEY: ci-only-secret-not-for-production
           APP_ENV: testing
         run: pytest

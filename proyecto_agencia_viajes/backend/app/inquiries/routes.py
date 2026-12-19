@@ -1,43 +1,30 @@
-from fastapi import APIRouter, Depends, status
+"""Rutas HTTP de consultas."""
+from datetime import datetime, timezone
+from fastapi import APIRouter, Depends
 from app.auth.dependencies import get_current_user
+from app.clients.repository import SqlClientRepository
+from app.core.config import settings
+from app.core.database import get_db
+from app.core.clock import SystemClock
+from app.inquiries.repository import SqlInquiryRepository
+from app.inquiries.schemas import InquiryCreate, InquiryRead, InquiryStageChange
+from app.inquiries.services import advance_inquiry, list_inquiries, list_inquiries_without_contact, open_inquiry
 
-from app.container import (
-    get_advance_inquiry_service,
-    get_inactive_inquiries_service,
-    get_list_inquiries_service,
-    get_open_inquiry_service,
-)
-from app.inquiries.models import InquiryModel
-from app.inquiries.schemas import InquiryCreate, InquiryResponse, InquiryUpdate
+router = APIRouter(prefix="/inquiries", tags=["inquiries"], dependencies=[Depends(get_current_user)])
+clock = SystemClock()
 
-router = APIRouter(
-    prefix="/inquiries",
-    tags=["inquiries"],
-    dependencies=[Depends(get_current_user)],
-)
+@router.post("", response_model=InquiryRead, status_code=201)
+def create(request: InquiryCreate, db=Depends(get_db)):
+    return open_inquiry(SqlInquiryRepository(db), SqlClientRepository(db), request.client_id, request.destination, request.tentative_date, datetime.now(timezone.utc))
 
+@router.get("", response_model=list[InquiryRead])
+def list_all(db=Depends(get_db)):
+    return list_inquiries(SqlInquiryRepository(db))
 
-@router.get("", response_model=list[InquiryResponse])
-def list_all(service=Depends(get_list_inquiries_service)):
-    return service()
+@router.patch("/{inquiry_id}/stage", response_model=InquiryRead)
+def stage(inquiry_id: int, request: InquiryStageChange, db=Depends(get_db)):
+    return advance_inquiry(SqlInquiryRepository(db), inquiry_id, request.stage, datetime.now(timezone.utc))
 
-
-@router.post("", response_model=InquiryResponse, status_code=status.HTTP_201_CREATED)
-def create(request: InquiryCreate, service=Depends(get_open_inquiry_service)):
-    return service(InquiryModel(client_id=request.client_id, stage=request.stage))
-
-
-@router.get("/without-contact", response_model=list[InquiryResponse])
-def without_contact(service=Depends(get_inactive_inquiries_service)):
-    return service()
-
-
-@router.patch("/{inquiry_id}/stage", response_model=InquiryResponse)
-def change_stage(
-    inquiry_id: int,
-    request: InquiryUpdate,
-    service=Depends(get_advance_inquiry_service),
-):
-    if request.stage is None:
-        return service(inquiry_id, request.stage)
-    return service(inquiry_id, request.stage)
+@router.get("/without-contact", response_model=list[InquiryRead])
+def without_contact(db=Depends(get_db)):
+    return list_inquiries_without_contact(SqlInquiryRepository(db), clock, settings.reminder_days_without_contact)

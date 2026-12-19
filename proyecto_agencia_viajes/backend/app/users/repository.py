@@ -15,8 +15,12 @@ class SqlUserRepository:
         row = self.db.get(UserModel, user_id)
         return row
 
-    def add(self, user: UserModel) -> UserModel:
-        row = UserModel(username=user.username, password_hash=user.password_hash, is_active=user.is_active)
+    def get_by_id(self, user_id: int) -> UserModel | None:
+        """Alias used by authentication."""
+        return self.get(user_id)
+
+    def add(self, username: str, password_hash: str, full_name: str = "") -> UserModel:
+        row = UserModel(username=username, password_hash=password_hash, full_name=full_name, is_active=True)
         self.db.add(row)
         self.db.commit()
         self.db.refresh(row)

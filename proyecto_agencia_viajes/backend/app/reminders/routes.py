@@ -1,33 +1,24 @@
-from datetime import datetime, timezone
-
-from fastapi import APIRouter, Depends, status
+"""Rutas HTTP de recordatorios."""
+from datetime import date, datetime, timezone
+from fastapi import APIRouter, Depends
 from app.auth.dependencies import get_current_user
+from app.clients.repository import SqlClientRepository
+from app.core.database import get_db
+from app.inquiries.repository import SqlInquiryRepository
+from app.reminders.repository import SqlReminderRepository
+from app.reminders.schemas import ReminderCreate, ReminderRead
+from app.reminders.services import complete_reminder, list_due_reminders, schedule_reminder
 
-from app.container import (
-    get_complete_reminder_service,
-    get_list_due_reminders_service,
-    get_schedule_reminder_service,
-)
-from app.reminders.models import ReminderModel
-from app.reminders.schemas import ReminderCreate, ReminderResponse
+router = APIRouter(prefix="/reminders", tags=["reminders"], dependencies=[Depends(get_current_user)])
 
-router = APIRouter(
-    prefix="/reminders",
-    tags=["reminders"],
-    dependencies=[Depends(get_current_user)],
-)
+@router.post("", response_model=ReminderRead, status_code=201)
+def create(request: ReminderCreate, db=Depends(get_db)):
+    return schedule_reminder(SqlReminderRepository(db), SqlClientRepository(db), SqlInquiryRepository(db), request.client_id, request.inquiry_id, request.due_date)
 
+@router.get("/due", response_model=list[ReminderRead])
+def due(db=Depends(get_db)):
+    return list_due_reminders(SqlReminderRepository(db), date.today())
 
-@router.post("", response_model=ReminderResponse, status_code=status.HTTP_201_CREATED)
-def create(request: ReminderCreate, service=Depends(get_schedule_reminder_service)):
-    return service(ReminderModel(client_id=request.client_id, due_at=request.due_at))
-
-
-@router.get("/due", response_model=list[ReminderResponse])
-def due(service=Depends(get_list_due_reminders_service)):
-    return service(datetime.now(timezone.utc))
-
-
-@router.patch("/{reminder_id}/complete", response_model=ReminderResponse)
-def complete(reminder_id: int, service=Depends(get_complete_reminder_service)):
-    return service(reminder_id)
+@router.patch("/{reminder_id}/complete", response_model=ReminderRead)
+def complete(reminder_id: int, db=Depends(get_db)):
+    return complete_reminder(SqlReminderRepository(db), reminder_id, datetime.now(timezone.utc))
