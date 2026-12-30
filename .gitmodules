@@ -1,0 +1,15 @@
+[submodule "ejercicio_analitica"]
+	path = ejercicio_analitica
+	url = https://github.com/juanpabeta/Ejercicio-Analitica.git
+[submodule "universidad-digital"]
+	path = universidad-digital
+	url = https://github.com/juanpabeta/universidad_digital_completo.git
+[submodule "proyecto-gestion-vehiculos"]
+	path = proyecto-gestion-vehiculos
+	url = https://github.com/juanpabeta/Sistema_Gestion_Vehiculo_Y_Conductores.git
+[submodule "proyecto-restaurantes"]
+	path = proyecto-restaurantes
+	url = https://github.com/juanpabeta/La_mesa_de_Don_Juan.git
+[submodule "proyectoFerreteria"]
+	path = proyectoFerreteria
+	url = https://github.com/juanpabeta/Proyecto_Ferreteria.git
